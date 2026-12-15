@@ -2,6 +2,8 @@
 
 DSH harness 插件：**本地缓存只读工具 + 「斗狗场」仪表盘 + python 引擎桥**。
 
+> 作者 / 项目动态：X [@jir_1](https://x.com/jir_1)
+
 ## 这是什么
 
 一个 Cordis 插件（`index.js`），薄壳架构：
@@ -16,7 +18,7 @@ DSH harness 插件：**本地缓存只读工具 + 「斗狗场」仪表盘 + pyt
 
 Python 引擎与运行时数据见仓库根 [`../readme.md`](../readme.md)（引擎代码随仓库发布，
 `python-engine/data/` 运行时数据不入库）。数据获取也在引擎侧
-（`python-engine/src/data_manager.py`，需要 `LOTA_API_KEY`，key 找维护者要）。
+（`python-engine/src/data_manager.py`，需自行配置 `LOTA_API_KEY` 与 `LOTA_API_BASE`）。
 
 ## 目录
 

@@ -72,3 +72,27 @@ node_modules/
 
 # 本地打包产物（分享包 tar.gz），不入库
 dist/
+
+# ── 私有：内部数据获取 / 部署调度 / 研究导出（禁止上传）──
+python-engine/scripts/inspect_beidan_draw.py
+python-engine/scripts/beidan_pull_dump.py
+python-engine/scripts/beidan_pull_fetch.sh
+python-engine/scripts/collect_beidan_pull_ids.py
+python-engine/scripts/pull_2026_beidan.py
+python-engine/scripts/sync_beidan_fet_slices.sh
+python-engine/scripts/sync_rolling_research_data.py
+python-engine/scripts/sync_rolling_research_data.env.example
+python-engine/scripts/daily_beidan_flow.py
+python-engine/scripts/xdesc_pair_schedule.py
+python-engine/scripts/run_xdesc_pair_schedule.sh
+python-engine/scripts/install_xdesc_pair_launchd.sh
+python-engine/scripts/meta_k2_shadow.py
+python-engine/scripts/run_meta_k2_shadow.sh
+python-engine/scripts/install_meta_k2_shadow_launchd.sh
+python-engine/deploy/
+exports/
+backups/
+python-engine/research_package_*/
+python-engine/research_package_*.tar.gz
+python-engine/research_package_*.zip
+okooo_*.png

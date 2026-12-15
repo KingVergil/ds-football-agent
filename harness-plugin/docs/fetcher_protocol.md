@@ -57,7 +57,7 @@ Fetcher 抓完数据后，必须把下面三类文件写进 `cacheDir`（格式�
 - 鉴权：请求头 `X-API-Key`。
 - `/matches` 服务器有 limit（默认 500），范围拉取需 `limit`+`offset` 分页拉完。
 
-> ⚠️ 这节只是「参考实现」说明。**密钥不随仓库发布**：`LOTA_API_KEY` 由用户/维护者通过
+> ⚠️ 这节只是「参考实现」说明。**密钥与端点不随仓库发布**：`LOTA_API_KEY` / `LOTA_API_BASE` 由使用者通过
 > 环境变量或 `.env` 文件注入（插件 `bridge.js` 读取优先级：环境变量 >
 > `config.envFile` → `<engineRoot>/.env` → `~/.env` > `~/.zshrc`，后者仅非 Windows 兜底）。
 
@@ -73,7 +73,8 @@ replay 缓存优先），也等价于 `dsfootball_cli.py dashboard` 的刷新逻
 
    ```bash
    # 二选一：写 <engineRoot>/.env（推荐，Windows 通用）或 export 到 ~/.zshrc
-   echo 'LOTA_API_KEY=...' >> python-engine/.env  # 数据源密钥（找维护者要）
+   echo 'LOTA_API_KEY=...' >> python-engine/.env       # 数据源密钥（自行配置）
+   echo 'LOTA_API_BASE=http://<your-host>/predictions/api/v2' >> python-engine/.env
    ```
 
 2. **触发**（二选一）：

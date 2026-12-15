@@ -8,8 +8,8 @@
 
 ```
 ┌────────────────────────────────────────────────────────────┐
-│ Lota API v2 (http://deepdata.lota.tv/predictions/api/v2)    │
-│   认证: X-API-Key（~/.claude/settings.json → lota.api_key） │
+│ Lota-compatible API v2（显式设置 LOTA_API_BASE）             │
+│   认证: X-API-Key（LOTA_API_KEY 环境变量）                   │
 │   /matches     比赛列表（date / lota_id / 日期范围，分页）   │
 │   /compact-fet 单场原始数据（~10KB 自描述文本）              │
 └────────────────────────────────────────────────────────────┘
