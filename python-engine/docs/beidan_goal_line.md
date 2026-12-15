@@ -1,167 +1,89 @@
-# 北单 Goal Line 数据路径设计（长串北单模式前置）
+# 北单让球盘（goal_line）口径与数据契约
 
-> 状态：规划文档，暂不实现。
-> 日期：2026-08-06
-> 数据范围约束：只使用 **2026-06-11 之后**的数据。
+> 本文只描述计算口径、缓存字段与结算规则；具体数据来源由使用者自行接入，
+> 公开仓库不包含个人内部取数链路。
 
----
+## 1. 让球线符号
 
-## 一、目标与背景
-
-计划开放**长串北单模式**（主打 6 串+），相比现有竞彩串关更复杂：agent 需要决策每条腿是否**双选**（在胜/平/负中取 1~2 个选项）。整个模式的第一个前置步骤是打通**北单 goal line（让球线）**的数据路径：
-
-```
-spdex 爬虫（已有）→ spdex 库 Beidan* 表（已有）
-  → deepseek_lota matches 接口返回北单让球（缺）
-  → ds_agents matches 缓存 merge（缺）
-  → 长串北单 agent：6+ 串 + 双选（缺）
-```
-
-本文只规划数据路径与回测口径，不涉及出票/投注平台侧实现。
-
----
-
-## 二、现状与实测验证（2026-08-06 只读验证）
-
-### 2.1 数据库拓扑
-
-- **spdex 爬虫**（`spider_monorepo/spdex`，`beidan_spider.py` / `beidan_task.py`）把北单数据写入 **spdex 库**（MySQL `10.23.94.209:33698`，库名 `spdex`）。
-- **deepseek_lota**（Django，`football_prediction/settings.py`）以 `spdex` 数据库别名读取**同一个库**（`client_api.py` 中竞彩 HHAD 已用 `.using('spdex')` 查询）。
-- 两边数据库连通，无需新增同步链路。
-
-### 2.2 Beidan 表结构与数据量（spdex 库）
-
-| 表 | 内容 | 关键字段 | 行数 |
-|---|---|---|---|
-| `BeidanMatch` | 北单比赛（让球胜平负口径） | `beidan_id`（`期号_场次`）、`home_name/away_name`、`goal_line`、`lota_id` | 29,132 |
-| `BeidanOdds` | 北单**让球胜平负**赔率历史 | `beidan_id`、`goal_line`、`home_odds/draw_odds/away_odds`、`updateLogTime`(UTC) | 3,792,526 |
-| `BeidanHDCOdds` | 北单**亚盘让球**赔率历史 | `beidan_id`、`goal_line`、`home_odds/away_odds`、`updateLogTime`(UTC) | 3,103,373 |
-| `BeidanASMatch` | 北单亚盘比赛信息 | `beidan_id`、`home/away`、`goal_line`、`game_type` | 33,937 |
-
-- `beidan_id` 形如 `26082_42`：`26082` 为期号（26-08-02），`42` 为场内编号（对应 LOTA 的 `beidan_number`）。
-- `goal_line` 为字符串：让球胜平负是整数让球（`'-1'`/`'0'`/`'1'`），亚盘是分数让球（`'-0.5'` 等）。
-- 赔率表每次变化插入新行，`updateLogTime` 可做时间旅行取价（回测用）。
-
-### 2.3 覆盖统计（>= 2026-06-11）
-
-| 月份 | 北单场次 | 已关联 Beidan（lota_id） |
-|---|---:|---:|
-| 2026-06 | 256 | 256（100%） |
-| 2026-07 | 585 | 576（98.5%） |
-| 2026-08 | 241 | 238（98.8%） |
-| **合计** | **1082** | **1070（98.9%）** |
-
-关联到的 Beidan 记录 **100%** 有 `BeidanOdds`（让球胜平负）赔率。
-
-样例（Lota4546335 ↔ 26082_42，科林蒂安 vs 巴西国际）：
+统一使用主队视角：
 
 ```text
-让球胜平负: goal_line '-1'  @ 14.49 / 17.96 / 1.14   (update 2026-08-05 15:30:35 UTC)
-亚盘让球:   goal_line '-0.5' @ 1.60 / 2.65           (update 2026-08-05 15:30:39 UTC)
+负值 = 主队让球
+零   = 不让球
+正值 = 主队受让
 ```
 
-### 2.4 现状缺口
+由比分反推让球胜平负方向：
 
-- `deepseek_lota` matches 接口只返回 `beidan_number`，**没有**北单让球字段。
-- `ds_agents` 的 matches 缓存只 merge 竞彩 `jc_hhad`，没有北单字段，`chuan_guan_dog.py` 也只读 `jc_hhad`。
+```text
+adjusted = (home_goals - away_goals) + goal_line
 
----
-
-## 三、数据路径设计
-
-### 3.1 源/库层（已有，基本不动）
-
-- 确认 `beidan_task.py` 的 hda/as 任务每日覆盖所有北单期号即可，无需改表结构。
-- 若 `BeidanMatch.lota_id` 匹配率下降，补跑 `deepseek_lota` 的 `beidan_match_fix` 命令。
-
-### 3.2 关联键
-
-- **主键**：`BeidanMatch.lota_id` ↔ LOTA `Match.lota_id`（6.11 后 98.9% 覆盖）。
-- **兜底**：`beidan_number`（如 `42`）+ 比赛日期 → 期号前缀（`26082`）拼出 `beidan_id`，供未匹配场次使用。
-
-### 3.3 deepseek_lota 接口层（新增）
-
-位置：`predictions/views/api_v2/client_api.py`，镜像现有 `_get_jc_hhad_map` 实现 `_get_beidan_odds_map(matches)`：
-
-1. 过滤 `matches` 中 `beidan_number` 非空、且 lota_id 命中 `BeidanMatch` 的场次。
-2. 按 `BeidanMatch.lota_id` 批量取 `beidan_id`。
-3. 取 `BeidanOdds` 最新一行（`order_by('-updateLogTime')`）→ 让球胜平负。
-4. 取 `BeidanHDCOdds` 最新一行 → 亚盘让球。
-5. 响应字段建议（matches item 内新增）：
-
-```json
-{
-  "beidan_hhad": {
-    "beidan_id": "26082_42",
-    "goal_line": "-1",
-    "home_odds": 14.49,
-    "draw_odds": 17.96,
-    "away_odds": 1.14,
-    "update_time": "2026-08-05 15:30:35 UTC"
-  },
-  "beidan_as": {
-    "goal_line": "-0.5",
-    "home_odds": 1.60,
-    "away_odds": 2.65,
-    "update_time": "2026-08-05 15:30:39 UTC"
-  }
-}
+adjusted > 0  -> H（主胜）
+adjusted = 0  -> D（平）
+adjusted < 0  -> A（客胜）
 ```
 
-- 仅当 `is_beidan=true`（或新增 `with_beidan_odds`）时查询，避免默认请求拖 spdex 库。
-- 查询全部使用 `.using('spdex')`。
+实际结算以官方开奖结果为准；`score + goal_line` 推导只用于一致性校验，
+不覆盖官方结果。
 
-### 3.4 ds_agents 数据层（新增）
+## 2. 缓存字段契约
 
-位置：`src/data_manager.py`、`dsfootball_cli.py`。
+北单场次在缓存中携带 `beidan_info`，推荐字段如下：
 
-- `fetch_matches_by_date / fetch_matches_by_date_range`：新增 `is_beidan` 参数。
-- `refresh_matches_cache / refresh_matches_range`：新增 `with_beidan_odds`，按 lota_id 把 `beidan_hhad/beidan_as` 合并进 matches 缓存（镜像现有 `jc_hhad` merge 逻辑）。
-- 新增 `get_cached_beidan_matches(date_str)`：按 `beidan_number` 非空过滤（镜像 `get_cached_jc_matches`）。
-- `dsfootball_cli.py prefetch`：新增 `--beidan-odds` 开关（镜像 `--jingcai-odds`）。
+| 字段 | 含义 |
+|---|---|
+| `beidan_id` | 期号与场次组合，例如 `26069_49` |
+| `goal_line` | 主队让球数，负=主让、正=主受 |
+| `home_odds` / `draw_odds` / `away_odds` | 让球胜平负三路赛前赔率 |
+| `odds_update_time` | 最近一次赔率更新时间 |
+| `result` | 官方开奖结果：`3`=主胜 / `1`=平 / `0`=客胜 / `*`=延期取消 |
+| `spvalue` | 官方开奖 SP |
+| `score` | 最终比分 |
+| `draw_datetime` | 开奖时间 |
 
-### 3.5 消费层：长串北单 agent（后续设计）
+场次关联以稳定的比赛标识为准；场次编号只作为显示信息，不单独作为跨源关联键。
+缺失 `result` 或 `spvalue` 时该腿保持未结算，不能把缺失值当成 0。
 
-- 复用 `chuan_guan_dog.py` 骨架，腿数据换成 `beidan_hhad`（让球胜平负）。
-- **双选**：agent 对不确定的腿取胜/平/负中的 2 个选项；票数 = 双选腿数乘积；命中条件 = 每腿至少命中一个选项。
-- 数据层只需保证 `goal_line + home/draw/away 赔率 + update_time` 齐备，双选逻辑不依赖额外字段。
+## 3. 市场概率与让球线换算
 
----
+用于错价评分时，先把赛前 1X2 赔率做比例去水：
 
-## 四、回测方案
+```text
+inv  = [1 / o_H, 1 / o_D, 1 / o_A]
+fair = inv / sum(inv)
+```
 
-- 窗口：**2026-06-11 起**（1082 场，覆盖充分）。
-- 取价：用 `BeidanOdds.updateLogTime` 时间旅行，取每场**开赛前最新一行**作为当时可下价格。
-- 结算：按北单让球胜平负口径——让球数加到对应方比分后比较（口径待确认，见下）。
-- 指标：6+ 串命中率、双选后的票数爆炸控制、凯利仓位、资金曲线。
+再用 Poisson 模型拟合主客队进球强度，换算到本场 `goal_line` 的 H/D/A 概率。
+原则：
 
----
+- 入场和收盘必须使用同一套去水与换算方法；
+- `gl0` 的 1X2 CLV 与 goal-line 换算 CLV 相同；
+- `glN` 的换算误差可能改变符号，应分别报告，不混成一个数；
+- 正向把 1X2 换算到让球线可用于估值；反向用让球盘拟合 1X2 不稳定，不作为主口径。
 
-## 五、待确认项
+## 4. 串关结算
 
-1. 北单让球胜平负结算口径是否与竞彩一致（让球数加到主队/客队比分后比较）。
-2. 双选在出票侧的落地方式（拆票 vs 单票多选）——影响消费层，不影响数据路径。
-3. `is_beidan` 是否沿用现有参数名，还是新增 `with_beidan_odds` 与 `is_jingcai` 对齐。
+单腿命中判定：
 
----
+```text
+命中：所选方向 == 官方开奖方向
+延期/取消：按 SP = 1.0 处理，剩余腿继续计算
+```
 
-## 六、实施顺序建议
+`N过M` 票面规则：
 
-1. `deepseek_lota`：`_get_beidan_odds_map` + matches 接口返回 `beidan_hhad/beidan_as`。
-2. `ds_agents`：data_manager merge + `get_cached_beidan_matches` + `prefetch --beidan-odds`。
-3. 回测脚本：6.11 起时间旅行取价 + 让球胜平负结算。
-4. 长串北单 agent：6+ 串组合 + 双选决策 + 仓位。
+- 从 N 条腿中展开 `C(N, M)` 个子注；
+- 每条子注只有 M 腿全部命中才中奖；
+- 单注派彩 = 注额 × 各命中腿 SP 连乘 × 返还率（当前按 0.65 计算）；
+- 整票派彩 = 所有中奖子注派彩之和。
 
----
+赛前赔率只是选腿时的报价，不代表最终派彩。北单按开奖 SP 结算，因此
+回测与复核必须使用 `spvalue`，不能用赛前赔率替代。
 
-## 七、涉及文件清单
+## 5. 数据接入边界
 
-| 仓库 | 文件 | 动作 |
-|---|---|---|
-| spider_monorepo/spdex | `beidan_spider.py` / `beidan_task.py` / `dao.py` | 已有，不动 |
-| deepseek_lota | `baseinfov2/models.py`（Beidan*） | 已有，不动 |
-| deepseek_lota | `predictions/views/api_v2/client_api.py` | 新增 `_get_beidan_odds_map` + 响应字段 |
-| deepseek_lota | `predictions/management/commands/beidan_match_fix.py` | 已有，定期补匹配 |
-| ds_agents | `src/data_manager.py` | 新增 beidan merge / 读取 |
-| ds_agents | `dsfootball_cli.py` | prefetch 新增 `--beidan-odds` |
-| ds_agents | `src/chuan_guan_dog.py`（或新 agent） | 后续长串北单消费层 |
+公开仓库只定义缓存格式、引擎接口与结算口径。使用者需要：
+
+1. 按 [`cache_format_spec.md`](../../harness-plugin/docs/cache_format_spec.md) 提供缓存；
+2. 通过环境变量配置自己的兼容 API 端点（`LOTA_API_BASE`）与密钥（`LOTA_API_KEY`）；
+3. 不把内部地址、服务器信息、数据库凭据或运行数据提交到仓库。

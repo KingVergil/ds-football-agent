@@ -81,7 +81,7 @@ gap > 24h  → 无数据（那时线上还没生成任何档）
 | `DS_BACKTEST_FET=1/on/true/yes` | 强制开启（手动离线脚本用） |
 | 线上（无 `DS_ROLES_ROOT`） | 不启用 |
 
-其它环境变量：`DS_FET_TXT_ROOT`（切片根，默认同级 `deepseek_lota/data/runtime/fet_txt`）、
+其它环境变量：`DS_FET_TXT_ROOT`（切片根，由使用者指定本地目录）、
 `DS_BACKTEST_FET_ROOT`、`DS_BACKTEST_WAVES` / `DS_BACKTEST_WAVES_WEEKDAY` / `_WEEKEND`（覆盖波次）。
 
 ## 4. 顺手修掉的一个坑：回测不联网刷比赛缓存
@@ -92,30 +92,18 @@ gap > 24h  → 无数据（那时线上还没生成任何档）
 `data/matches/2026-08-22.json` 被刷成 08-21 的窗，已用 range 口径恢复）。
 `src/beidan_parlay_dog.py::_beidan_matches` 里保留了 `is_offline() or backtest_fet.active()` 判断。
 
-## 5. 重同步 / 扩范围
+## 5. 准备本地切片 / 扩范围
+
+切片文件由使用者自备，公开仓库不包含从个人数据服务器同步切片的脚本。
 
 ```bash
-# 1) 拉切片（只读线上：清单经 /tmp，打包到 /tmp，不碰线上服务）
-python-engine/scripts/sync_beidan_fet_slices.sh 2026-07-01 2026-09-08
-#    内部：收集北单 lid → scp 清单 → 线上 tar → 拉回解包 → 重建索引
-
-# 2) 抽查某日各波取数档位
+# 1) 抽查某日各波取数档位
 python3 -m src.backtest_fet check  --day 2026-08-22
 python3 -m src.backtest_fet resolve --lid Lota4555190 --at 2026-08-22T16:30
 
-# 3) 只重建索引（切片已就位时）
+# 2) 重建索引（本地切片已就位时）
 python3 -m src.backtest_fet index --start 2026-07-01 --end 2026-09-08
 ```
-
-切片清单（本次已同步，位于 `deepseek_lota/data/runtime/fet_txt/`）：
-
-| 阶段 | 文件数（北单范围） |
-|---|---|
-| `pass_6_hours` | 2547 / 2593 |
-| `pass_12_hours` | 2547 / 2593 |
-| `pass_1_day` | 2541 / 2593 |
-
-46 场线上就没有切片（`fet` 未生成），它们在索引里 `stages=[]` → 回测判无数据，不进分析。
 
 ## 6. 已知限制
 

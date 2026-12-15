@@ -69,7 +69,7 @@ data/                     # 原 lota_data/
 
 - **公开**（cache_format_spec 覆盖的）：只有「比赛数据」的**盘上格式**（matches/features/tags/predicts/orders 的 JSON schema）。
 - **私有**：`roles/`（人设+资金+订单+因子记忆）、`sessions/`、`factors/`、`agent_prompts/`、所有 `*.backup.*/`、`email_recipients.txt`、`dashboard.html` 等——这些永不上传。
-- **数据源 URL**（`http://deepdata.lota.tv/...`）只存在于私有 `src/data_manager.py` / `src/tools.py` 的 `BASE_URL`，开源面靠 Fetcher seam 挡住，不泄露。
+- **数据源地址**：不在代码中内置，统一由 `LOTA_API_BASE` 环境变量提供；公开仓库不携带个人内部取数链路。
 - `.gitignore` 已整目录忽略 `python-engine/`（含 data/），无需逐项排。
 
 ## 5. 待办

@@ -126,7 +126,7 @@ python -m src.beidan_parlay_dog analyze <今天> --llm --dry-run --user 94狗
 
 | | 线上 95狗 | 沙箱（回测） |
 |---|---|---|
-| 数据来源 | **live**（不带 `DS_BACKTEST_FET` / `DS_FET_TXT_ROOT`） | 本地切片目录 `deepseek_lota/data/runtime/fet_txt` |
+| 数据来源 | **live**（不带 `DS_BACKTEST_FET` / `DS_FET_TXT_ROOT`） | 本地切片目录（`DS_FET_TXT_ROOT`） |
 | 运行特征 | 无 `[backtest-fet] 切片源…` 行 | 有 `[backtest-fet] 切片源…` 行 |
 | 实测 | 2026-09-15 dry-run：北单 34 场、2 个 stage1 batch、两轴排序生效、腿数 4 → 空仓 | 同结构 |
 

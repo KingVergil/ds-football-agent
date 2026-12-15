@@ -2,6 +2,10 @@
 
 基于 LLM 的多 Agent 架构，每个 Agent（"狗"）独立分析比赛、产出订单，完场即结算并反馈因子表现。
 
+> 作者 X：[@jir_1](https://x.com/jir_1) · 近期串关思路见
+> [`docs/beidan_parlay_dog_plan.md`](docs/beidan_parlay_dog_plan.md)。
+> 公开文档不包含个人北单内部取数链路或部署信息。
+
 ## 依赖
 
 ```bash
